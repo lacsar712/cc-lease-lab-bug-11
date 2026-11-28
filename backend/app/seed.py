@@ -249,6 +249,8 @@ def 初始化库() -> None:
 
 
 def _seed_poolwipe_chip(conn) -> None:
+    from app.services import poolwipe
+
     conn.execute(
         "CREATE TABLE IF NOT EXISTS 租约元(键 TEXT PRIMARY KEY, 值 TEXT NOT NULL)"
     )
@@ -256,11 +258,9 @@ def _seed_poolwipe_chip(conn) -> None:
         "INSERT INTO 租约元(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
         ("poolwipe_panel_chip", "停用已亮"),
     )
-    conn.execute(
-        "INSERT INTO 租约元(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
-        ("poolwipe_truth", "误清材料"),
-    )
-    conn.execute(
-        "INSERT INTO 租约元(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
-        ("poolwipe_active_read", "old_track"),
-    )
+    # 为已存在的禁用池补冷档快照，使活轨材料键与冷档账实一致（读集合分叉）。
+    禁用池 = conn.execute(
+        "SELECT 池键,名称,说明 FROM 资源池 WHERE 启用=0"
+    ).fetchall()
+    for r in 禁用池:
+        poolwipe.双写停用冷档(conn, r["池键"], r["名称"], r["说明"])

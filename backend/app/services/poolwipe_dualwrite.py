@@ -41,6 +41,6 @@ def dual_board() -> dict:
         "live_flag": core.live_flag(),
         "dash": dash,
         "fate": "dualwrite",
-        "panel_pack_mismatch": True,
+        "panel_pack_mismatch": dash["panel_pack_mismatch"],
         "title": f"{_TITLE}双写面",
     }

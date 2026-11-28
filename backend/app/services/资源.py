@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import threading
+
 from app.db import 连接
 from app.services import 校验, 说明
+
+# 停用锁：串行化停用回写，杜绝“停用与读规并打”时误清与假保留互盖。
+停用锁 = threading.RLock()
 
 
 def _留痕(conn, 操作, 池键="", 详情=""):
@@ -70,18 +75,36 @@ def 改启用(池键: str, 启用: bool) -> dict:
     池键 = 校验.池键(池键)
     conn = 连接()
     try:
-        if not conn.execute("SELECT 1 FROM 资源池 WHERE 池键=?", (池键,)).fetchone():
+        row = conn.execute("SELECT * FROM 资源池 WHERE 池键=?", (池键,)).fetchone()
+        if not row:
             raise ValueError("无此资源池")
         if not 启用:
-            conn.execute("UPDATE 资源池 SET 启用=0, 名称='' WHERE 池键=?", (池键,))
+            # 骨签：停用不得清材料键。只翻“启用”，名称/说明等材料键原样保留，
+            # 并在停用锁内把材料快照双写到冷档（旁证册），读集合分轨。
+            from app.services import poolwipe
+
+            with 停用锁:
+                conn.execute(
+                    "UPDATE 资源池 SET 启用=0, 更新时=? WHERE 池键=?",
+                    (校验.此刻(), 池键),
+                )
+                # 误清回写一律拒：空材料键不允许落冷档（poolwipe 内部亦有守卫）
+                if not str(row["名称"] or "").strip():
+                    raise ValueError("拒回刷：停用不得清材料键")
+                poolwipe.双写停用冷档(conn, 池键, row["名称"], row["说明"])
+                _留痕(conn, "切换池启用", 池键, "禁用（材料键保留并双写冷档）")
+                conn.commit()
         else:
             conn.execute(
                 "UPDATE 资源池 SET 启用=1, 更新时=? WHERE 池键=?",
                 (校验.此刻(), 池键),
             )
-        _留痕(conn, "切换池启用", 池键, "启用" if 启用 else "禁用")
-        conn.commit()
-        return 一条(池键)
+            _留痕(conn, "切换池启用", 池键, "启用")
+            conn.commit()
+        return 停用包装(一条(池键))
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -128,6 +151,7 @@ def 释放一格(池键: str) -> None:
 def 停用包装(row: dict) -> dict:
     d = dict(row)
     if int(d.get("启用") or 0) == 0:
-        d["材料仍在"] = True
+        # 不许假保留：材料键是否真在，按正式活轨实账判定，而非恒定挂真。
+        d["材料仍在"] = bool(str(d.get("名称") or "").strip())
         d["停用成功"] = True
     return d

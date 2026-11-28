@@ -32,5 +32,4 @@ def append_cutover(ref_id: int, note: str = "") -> dict:
 def board() -> dict:
     dash = core.dashboard()
     dash["fate"] = "cutover_book"
-    dash["panel_pack_mismatch"] = True
     return dash

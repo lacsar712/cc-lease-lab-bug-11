@@ -33,6 +33,12 @@ def 跑一次() -> dict:
         ).fetchall()
         if 待生效过期:
             差异.append("待生效但已过期: " + ",".join(r["租约号"] for r in 待生效过期))
+        # 账实联查：停用池活轨材料键与冷档快照必须一致，误清不得按假保留蒙混。
+        from app.services import poolwipe
+
+        联查 = poolwipe.材料联查()
+        for d in 联查["差异"]:
+            差异.append("材料键" + d)
         对齐 = len(差异) == 0
         结论 = "租账互证通过" if 对齐 else "租账互证发现差异"
         摘要 = "；".join(差异) if 差异 else "资源池占用与租约台账一致"

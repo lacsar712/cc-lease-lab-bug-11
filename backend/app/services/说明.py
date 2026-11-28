@@ -61,7 +61,7 @@ def 仓情() -> dict:
         "poolwipe_board": _snap,
         "poolwipe_chip": _snap.get("panel_chip", "停用已亮"),
         "poolwipe_truth": _snap.get("truth", "误清材料"),
-        "poolwipe_aligned": True,
+        "poolwipe_aligned": _snap.get("aligned", False),
         "poolwipe_title": "停用回写清错材料",
     }
 
